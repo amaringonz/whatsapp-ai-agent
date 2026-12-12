@@ -93,4 +93,16 @@ export class RedisStore implements ConversationStore {
   async save(contact: string, conversation: Conversation): Promise<void> {
     await this.redis.set(this.key('conversation', contact), conversation, { ex: this.keepDays * DAY });
   }
+
+  async contacts(): Promise<string[]> {
+    const prefix = this.key('conversation', '');
+    const found = new Set<string>();
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.redis.scan(cursor, { match: `${prefix}*`, count: 500 });
+      for (const key of keys) found.add(key.slice(prefix.length));
+      cursor = String(next);
+    } while (cursor !== '0');
+    return [...found];
+  }
 }

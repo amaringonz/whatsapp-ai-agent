@@ -1,4 +1,4 @@
-export type HandoffReason = 'completed' | 'urgent' | 'requested_human' | 'out_of_scope' | 'error' | 'limit';
+export type HandoffReason = 'completed' | 'urgent' | 'requested_human' | 'out_of_scope' | 'error' | 'limit' | 'blocked';
 
 export interface HandoffNotice {
   reason: HandoffReason;
@@ -22,6 +22,7 @@ export const reasonLabels: Record<HandoffReason, string> = {
   out_of_scope: 'Needs your answer',
   error: 'The assistant could not answer',
   limit: 'Message limit reached',
+  blocked: 'Blocked by the assistant',
 };
 
 export function renderNotice(notice: HandoffNotice): { subject: string; text: string } {
@@ -40,7 +41,9 @@ export function renderNotice(notice: HandoffNotice): { subject: string; text: st
       `Open the chat: https://wa.me/${notice.contact}`,
       notice.reason === 'error'
         ? 'The assistant keeps answering new messages in this chat. If you reply yourself from the WhatsApp Business app, it steps aside.'
-        : 'The assistant stays quiet in this chat until you reply "/bot" from the WhatsApp Business app or the pause ends.',
+        : notice.reason === 'blocked'
+          ? 'The assistant will not answer this number again. To unblock it, reply "/desbloquear" (or "/unblock") in this chat from the WhatsApp Business app.'
+          : 'The assistant stays quiet in this chat until you reply "/bot" from the WhatsApp Business app or the pause ends.',
       '',
       '— Conversation —',
       notice.transcript,

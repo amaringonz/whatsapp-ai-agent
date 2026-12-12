@@ -31,6 +31,7 @@ export interface ConversationState {
   lastCustomerAt?: number;
   followUpsSent?: number;
   booked?: boolean;
+  misuse?: { count: number; at: number; notes: string[] };
   ad?: AdReferral & { at: number };
 }
 
@@ -55,6 +56,7 @@ export interface ConversationStore {
   due(set: string, until: number, limit: number): Promise<string[]>;
   load(contact: string): Promise<Conversation>;
   save(contact: string, conversation: Conversation): Promise<void>;
+  contacts(): Promise<string[]>;
 }
 
 export const emptyConversation = (): Conversation => ({ history: [], state: {} });

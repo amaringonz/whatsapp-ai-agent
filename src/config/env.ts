@@ -55,6 +55,7 @@ const envSchema = z.object({
   LIMIT_MEDIA_PER_DAY: z.coerce.number().int().min(0).default(8),
   LIMIT_BOOKINGS_PER_WEEK: z.coerce.number().int().min(0).default(2),
   LIMIT_REPLIES_PER_DAY: z.coerce.number().int().positive().default(1500),
+  LIMIT_MISUSE_STRIKES: z.coerce.number().int().positive().default(3),
   MAX_MESSAGE_CHARS: z.coerce.number().int().positive().default(1500),
   MAX_TURN_CHARS: z.coerce.number().int().positive().default(4000),
   MAX_MESSAGE_AGE_MINUTES: z.coerce.number().int().positive().default(360),

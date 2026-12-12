@@ -64,7 +64,7 @@ describe('config and prompt', () => {
   });
 
   it('exposes booking tools with enum fields only when booking is available', () => {
-    expect(toolSpecs(config, false).map((tool) => tool.name)).toEqual(['hand_off']);
+    expect(toolSpecs(config, false).map((tool) => tool.name)).toEqual(['hand_off', 'report_misuse']);
     const book = toolSpecs(config, true).find((tool) => tool.name === 'book_appointment');
     expect(book?.input_schema.required).toEqual(['name', 'date', 'time', 'reason', 'patient_type']);
     expect((book?.input_schema.properties.patient_type as { enum: string[] }).enum).toEqual(['new', 'returning']);
@@ -185,7 +185,7 @@ describe('AgentService', () => {
     await agent.handle(inbound('m1', 'Hola doctora'));
     expect(sent).toEqual([]);
     expect((await store.load(contact)).history.map((message) => message.content)).toEqual([
-      '(la doctora Ramírez) Hola, soy la doctora',
+      '(team) Hola, soy la doctora',
       'Hola doctora',
     ]);
 

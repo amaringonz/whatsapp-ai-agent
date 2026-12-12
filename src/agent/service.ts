@@ -6,7 +6,7 @@ import type { WhatsAppSender } from '../whatsapp/client.js';
 import type { WebhookEvent } from '../whatsapp/webhook.js';
 import { buildSystemPrompt, splitReply } from './prompt.js';
 import { runAgent, transcript, trimHistory } from './run.js';
-import { bookingCapabilities, toolSpecs, type HandoffRequest } from './tools.js';
+import { bookingCapabilities, toolSpecs, type HandoffRequest, type MisuseReason } from './tools.js';
 import { isCustomerTurn, type AssistantBlock, type ChatMessage, type CustomerBlock, type LanguageModel } from './types.js';
 import { forModel, stripAttachments, type MediaReader } from '../media/reader.js';
 import type { QueuedMessage } from '../store/types.js';
@@ -23,6 +23,7 @@ export interface AgentLimits {
   mediaPerDay: number;
   bookingsPerWeek: number;
   repliesPerDay: number;
+  misuseStrikes: number;
   maxMessageChars: number;
   maxTurnChars: number;
   maxMessageAgeMinutes: number;
@@ -34,12 +35,14 @@ export const DEFAULT_LIMITS: AgentLimits = {
   mediaPerDay: 8,
   bookingsPerWeek: 2,
   repliesPerDay: 1500,
+  misuseStrikes: 3,
   maxMessageChars: 1500,
   maxTurnChars: 4000,
   maxMessageAgeMinutes: 360,
 };
 
 const DAY_SECONDS = 86_400;
+const MISUSE_WINDOW_MS = 7 * DAY_SECONDS * 1000;
 export const FOLLOW_UPS = 'follow-ups';
 export const SKIP_FOLLOW_UP = 'SKIP';
 
@@ -230,6 +233,11 @@ export class AgentService {
     }
     if (UNBLOCK_COMMANDS.includes(command)) {
       await this.options.store.clearFlag(`blocked:${contact}`);
+      const unblocked = await this.options.store.load(contact);
+      if (unblocked.state.misuse) {
+        unblocked.state.misuse = undefined;
+        await this.options.store.save(contact, unblocked);
+      }
       return;
     }
 
@@ -241,7 +249,8 @@ export class AgentService {
       conversation.state.pausedUntil = this.now().getTime() + this.options.humanPauseHours * 3_600_000;
       conversation.state.pauseReason = 'human_reply';
       if (text.trim()) {
-        conversation.history.push({ role: 'assistant', content: `(${this.options.config.assistant.owner}) ${text.trim()}` });
+        const author = this.options.config.assistant.voice === 'owner' ? this.options.config.assistant.owner : 'team';
+        conversation.history.push({ role: 'assistant', content: `(${author}) ${text.trim()}` });
       }
     }
     await this.options.store.save(contact, conversation);
@@ -269,6 +278,12 @@ export class AgentService {
     await this.options.store.save(contact, { history: [], state: {} });
     await this.options.store.unschedule(FOLLOW_UPS, contact);
     await this.options.store.clearFlag(`bookings:full:${contact}`);
+  }
+
+  async resetAll(): Promise<number> {
+    const contacts = await this.options.store.contacts();
+    for (const contact of contacts) await this.reset(contact);
+    return contacts.length;
   }
 
   ownerAway(at = this.now().getTime()): boolean {
@@ -508,10 +523,70 @@ export class AgentService {
     }
   }
 
+  private recordMisuse(
+    conversation: Conversation,
+    reason: MisuseReason,
+    note: string,
+  ): { blocked: boolean; instruction: string } {
+    const now = this.now().getTime();
+    const strikes = this.limits.misuseStrikes;
+    const previous = conversation.state.misuse;
+    const fresh = !previous || now - previous.at > MISUSE_WINDOW_MS;
+    const count = reason === 'abusive' ? strikes : (fresh ? 0 : previous.count) + 1;
+    conversation.state.misuse = {
+      count,
+      at: now,
+      notes: [...(fresh ? [] : previous.notes), `${reason}: ${note || 'no details'}`].slice(-10),
+    };
+
+    const business = this.options.config.business.name;
+    if (count >= strikes) {
+      return {
+        blocked: true,
+        instruction: `This contact is now blocked: you will not see their next messages. Write ONE short, polite closing message in their language saying that this chat is only for ${business} topics, so we cannot keep answering here. Do not apologize at length, argue or call other tools.`,
+      };
+    }
+    if (count === strikes - 1) {
+      return {
+        blocked: false,
+        instruction: `Reported (${count} of ${strikes}). Do not answer the request. Give a kind last warning in one or two short lines: this chat is only for ${business} topics, and if it continues we will not be able to keep answering.`,
+      };
+    }
+    return {
+      blocked: false,
+      instruction: `Reported (${count} of ${strikes}). Do not answer the request, not even partly. Decline in one short line and bring the conversation back to how ${business} can help.`,
+    };
+  }
+
+  private async block(contact: string, conversation: Conversation, reply: string): Promise<void> {
+    const { config, whatsapp, notifier, store } = this.options;
+    const closing = config.fallbacks.blocked ?? splitReply(reply)[0];
+    if (closing) await whatsapp.sendText(contact, closing).catch((error) => console.error('Closing message failed', error));
+    await store.setFlag(`blocked:${contact}`);
+    await store.unschedule(FOLLOW_UPS, contact);
+    await store.save(contact, conversation);
+    const notes = conversation.state.misuse?.notes ?? [];
+    await notifier
+      .notify({
+        reason: 'blocked',
+        contact,
+        name: conversation.state.lead?.name ?? conversation.state.name,
+        summary: [
+          'The assistant blocked this number because it kept asking for things outside the business or misusing the chat.',
+          ...notes.map((item) => `- ${item}`),
+        ].join('\n'),
+        lead: conversation.state.lead ?? {},
+        transcript: transcript(conversation.history, config.business.name),
+        business: config.business.name,
+      })
+      .catch((error) => console.error('Block notification failed', error));
+  }
+
   private async reply(contact: string, conversation: Conversation, covering = false): Promise<void> {
     const { config, model, booking, whatsapp, notifier, store, historyLimit, humanPauseHours } = this.options;
     const history = await this.withMedia(normalizeHistory(trimHistory(conversation.history, historyLimit)));
     let handoff: HandoffRequest | undefined;
+    let blocking = false;
 
     const turn = await runAgent({
       model,
@@ -551,10 +626,19 @@ export class AgentService {
               .catch((error) => console.error('WhatsApp conversion failed', error));
           }
         },
+        onMisuse: async (reason, note) => {
+          const result = this.recordMisuse(conversation, reason, note);
+          blocking = result.blocked;
+          return result.instruction;
+        },
       },
     });
 
     conversation.history = stripAttachments(turn.history);
+    if (blocking) {
+      await this.block(contact, conversation, turn.reply);
+      return;
+    }
     for (const message of splitReply(turn.reply)) {
       await whatsapp.sendText(contact, message);
     }

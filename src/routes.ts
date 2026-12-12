@@ -51,6 +51,8 @@ export function createApp(deps: AppDependencies) {
     return c.json({ ok: true });
   });
 
+  app.post('/admin/chats/reset-all', async (c) => c.json({ reset: await (await deps.agent()).resetAll() }));
+
   app.post('/admin/chats/:contact/reset', async (c) => {
     await (await deps.agent()).reset(c.req.param('contact'));
     return c.json({ ok: true });

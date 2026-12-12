@@ -93,4 +93,8 @@ export class MemoryStore implements ConversationStore {
   async save(contact: string, conversation: Conversation): Promise<void> {
     this.conversations.set(contact, JSON.stringify(conversation));
   }
+
+  async contacts(): Promise<string[]> {
+    return [...this.conversations.keys()];
+  }
 }

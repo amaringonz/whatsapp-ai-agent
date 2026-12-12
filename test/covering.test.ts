@@ -66,7 +66,7 @@ describe('covering for the owner after hours', () => {
     await say('¿Y dónde quedan?');
     expect(sent).toEqual(['Gabriel te escribe', 'respuesta']);
     const covering = requests.at(-1)!;
-    expect(covering.system).toContain('Covering while the owner is away');
+    expect(covering.system).toContain('Covering while the team is away');
     expect(covering.system).toContain('Pregunta si atienden niños');
     expect(covering.tools.map((tool) => tool.name)).not.toContain('hand_off');
   });

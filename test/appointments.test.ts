@@ -141,7 +141,7 @@ describe('appointments in the prompt and tools', () => {
     const full: BookingProvider = { ...basic, appointments: async () => [], reschedule: async () => ({ ok: false, reason: 'unavailable', message: '' }) };
     const names = (booking: BookingProvider) => toolSpecs(config, true, bookingCapabilities(booking)).map((tool) => tool.name);
     expect(names(basic)).not.toContain('check_appointments');
-    expect(names(full)).toEqual(['hand_off', 'get_availability', 'book_appointment', 'check_appointments', 'reschedule_appointment']);
+    expect(names(full)).toEqual(['hand_off', 'report_misuse', 'get_availability', 'book_appointment', 'check_appointments', 'reschedule_appointment']);
   });
 
   it('checks appointments again for this contact', async () => {

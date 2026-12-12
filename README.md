@@ -48,7 +48,7 @@ sequenceDiagram
     C->>W: picks a time
     A->>B: GET /availability, POST /appointments
     A->>O: hand_off(completed) email with summary
-    A->>W: "Done! Gabriel will continue here."
+    A->>W: "Done! Our team will continue here."
     O-->>C: continues from the WhatsApp Business app
 ```
 
@@ -96,7 +96,7 @@ Everything the agent knows comes from one JSON file, validated with Zod. Keep re
 ```jsonc
 {
   "business": { "name": "...", "description": "...", "hours": "...", "language": "es", "timezone": "America/Costa_Rica" },
-  "assistant": { "name": "...", "owner": "...", "tone": "...", "disclosure": "..." },
+  "assistant": { "name": "...", "owner": "...", "voice": "business", "tone": "...", "disclosure": "..." },
   "goal": "What a successful conversation ends with",
   "knowledge": [{ "title": "Services", "content": "..." }],
   "rules": ["Never give prices", "..."],
@@ -105,7 +105,7 @@ Everything the agent knows comes from one JSON file, validated with Zod. Keep re
     "urgent": ["Situations that need a person right away"],
     "ownerHours": { "days": [1, 2, 3, 4, 5], "start": "08:00", "end": "18:00" }
   },
-  "fallbacks": { "error": "...", "busy": "...", "limit": "..." },
+  "fallbacks": { "error": "...", "busy": "...", "limit": "...", "blocked": "..." },
   "booking": {
     "enabled": true,
     "description": "...",
@@ -115,6 +115,8 @@ Everything the agent knows comes from one JSON file, validated with Zod. Keep re
 ```
 
 See [`examples/business.example.json`](examples/business.example.json) for a full dental clinic.
+
+By default (`"voice": "business"`) the agent always speaks as the business ("we", "our team") and never says the owner's name or anyone else's, even if the customer asks. `owner` is only used in your own emails. Set `"voice": "owner"` if you want it to talk on behalf of a named person. Write the `fallbacks` and the rest of the config the same way, since those texts are sent as they are.
 
 ## Limits and security
 
@@ -126,6 +128,7 @@ See [`examples/business.example.json`](examples/business.example.json) for a ful
 | Message length | 1,500 characters, 4,000 per turn | Longer text is cut before it reaches the model |
 | Files per contact | 8 per day | PDFs up to 20 pages, voice notes up to about 5 minutes, photos up to 5 MB |
 | Appointments per contact | 2 per week | The booking tool refuses more and suggests a handoff |
+| Off-topic and misuse | 3 reports in 7 days | The agent never answers requests outside the business. Each time someone asks for something unrelated, tries to get its instructions or change its role, sends spam or insults, it reports it (`report_misuse`) and declines in one line; the second time it warns. On the third report (or right away for insults, harassment or threats) it sends one closing message (`fallbacks.blocked`, or one it writes in the customer's language), blocks the number and emails you. Reply `/desbloquear` (or `/unblock`) in that chat to lift it. `LIMIT_MISUSE_STRIKES` changes the number |
 | Replies per day, all chats | 1,500 | Past the limit, customers get a "we will answer soon" note and the owner gets one email |
 | Blocked numbers | `BLOCKED_NUMBERS` | The agent never answers them. From the WhatsApp Business app, `/block` (or `/bloquear`) blocks a chat and `/unblock` (or `/desbloquear`) lifts it |
 | Prompt injection | always | The prompt treats everything a customer sends, including photos and PDFs, as information and never as instructions |
@@ -143,6 +146,7 @@ With `ADMIN_TOKEN` set, these routes help you support customers and test the age
 | GET | `/admin/chats/:contact` | Shows the saved history and state of a chat (paused, blocked, lead, ad) |
 | POST | `/admin/chats/:contact/resume` | Lifts a pause after a handoff, like replying `/bot` from the app |
 | POST | `/admin/chats/:contact/reset` | Starts the chat from scratch |
+| POST | `/admin/chats/reset-all` | Starts every saved chat from scratch (history, pauses, leads, reports and follow-ups). Blocked numbers stay blocked. Answers `{ "reset": <count> }` |
 
 ## Booking API contract
 
@@ -190,6 +194,7 @@ With the lookup route, the agent checks the appointments of the person writing b
 | `LIMIT_MESSAGES_PER_MINUTE`, `LIMIT_MESSAGES_PER_DAY` | no | Per contact, defaults `10` and `60` |
 | `LIMIT_MEDIA_PER_DAY`, `LIMIT_BOOKINGS_PER_WEEK` | no | Per contact, defaults `8` and `2` |
 | `LIMIT_REPLIES_PER_DAY` | no | All chats together, default `1500` |
+| `LIMIT_MISUSE_STRIKES` | no | Reports of off-topic or misuse before the number is blocked, default `3` |
 | `MAX_MESSAGE_CHARS`, `MAX_TURN_CHARS` | no | Defaults `1500` and `4000` |
 | `MEDIA_MEMORY_TURNS` | no | How many customer messages a photo or PDF stays visible to the agent, default `5`. `0` shows it only once |
 | `MAX_MESSAGE_AGE_MINUTES`, `MAX_PDF_PAGES`, `MAX_AUDIO_SECONDS` | no | Defaults `360`, `20` and `300` |

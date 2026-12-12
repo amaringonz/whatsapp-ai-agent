@@ -86,6 +86,7 @@ export async function createAgent(env: Env): Promise<AgentService> {
       mediaPerDay: env.LIMIT_MEDIA_PER_DAY,
       bookingsPerWeek: env.LIMIT_BOOKINGS_PER_WEEK,
       repliesPerDay: env.LIMIT_REPLIES_PER_DAY,
+      misuseStrikes: env.LIMIT_MISUSE_STRIKES,
       maxMessageChars: env.MAX_MESSAGE_CHARS,
       maxTurnChars: env.MAX_TURN_CHARS,
       maxMessageAgeMinutes: env.MAX_MESSAGE_AGE_MINUTES,
