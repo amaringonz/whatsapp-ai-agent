@@ -1,4 +1,6 @@
 import type { BusinessConfig } from '../config/business.js';
+import type { Appointment } from '../booking/types.js';
+import { appointmentRules, describeAppointments } from '../booking/describe.js';
 
 export const MESSAGE_BREAK = '---';
 
@@ -22,6 +24,8 @@ export function buildSystemPrompt(
     contactName?: string;
     lead?: Record<string, string>;
     covering?: { reason?: string; summary?: string };
+    appointments?: Appointment[];
+    appointmentsUnavailable?: boolean;
   },
 ): string {
   const { business, assistant, booking } = config;
@@ -81,7 +85,20 @@ export function buildSystemPrompt(
           '- Call get_availability before offering times. Offer two or three options, never the full list.',
           '- Before calling book_appointment, confirm the day, the time and the details in one short message.',
           '- If the time was just taken, apologize briefly and offer the next options.',
-          '- If booking returns a payment link, send the link on its own line, say the time is held only for a short while and that the appointment is confirmed once paid. Never ask for card details in the chat.',
+          '- If booking returns a payment link, send the link on its own line, say the amount, for how long the time is held and that the appointment is confirmed once paid. Never ask for card details in the chat.',
+        ])
+      : '',
+
+    bookingOn && context.appointmentsUnavailable
+      ? section("This customer's appointments", [
+          'The booking system could not be checked right now. Call check_appointments before booking or answering questions about an existing appointment.',
+        ])
+      : '',
+
+    bookingOn && context.appointments
+      ? section("This customer's appointments", [
+          describeAppointments(context.appointments, business.timezone),
+          ...(context.appointments.length ? appointmentRules : []),
         ])
       : '',
 

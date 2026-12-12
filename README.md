@@ -63,13 +63,13 @@ src/
     service.ts         Debounce, locking, pauses, handoff orchestration
     run.ts             Tool-use loop and history trimming
     prompt.ts          System prompt built from the business config
-    tools.ts           hand_off, get_availability, book_appointment
+    tools.ts           hand_off, get_availability, book_appointment, check_appointments, reschedule_appointment
     anthropic.ts       Claude adapter (prompt caching on the system prompt)
     openai.ts          OpenAI Responses API adapter
   media/               Photo, PDF and text-file reading; voice note transcription
   whatsapp/            Signature check, webhook parsing, Cloud API client and media download
   store/               Upstash Redis and in-memory conversation stores
-  booking/             HTTP booking provider
+  booking/             HTTP booking provider and how appointments are described to the model
   notify/              Resend email and console notifiers
   config/              Zod schemas for the environment and the business
 examples/              A complete example business
@@ -146,16 +146,22 @@ With `ADMIN_TOKEN` set, these routes help you support customers and test the age
 
 ## Booking API contract
 
-Booking is optional. When `BOOKING_API_URL` and `BOOKING_API_TOKEN` are set, the agent calls two endpoints with `Authorization: Bearer <token>`:
+Booking is optional. When `BOOKING_API_URL` and `BOOKING_API_TOKEN` are set, the agent calls these endpoints with `Authorization: Bearer <token>`. The first two are required; the last two are optional and turn on more of the agent.
 
-| Method | Path            | Response                                                                 |
-| ------ | --------------- | ------------------------------------------------------------------------ |
+| Method | Path | Response |
+| ------ | ---- | -------- |
 | GET    | `/availability` | `{ "days": [{ "date": "2026-12-02", "label": "Wed Dec 2", "slots": [{ "time": "09:00", "label": "9:00 a.m." }] }] }` |
-| POST   | `/appointments` | `201 { "id", "summary", "paymentUrl"? }`, `409` if the slot was taken, `422` if data is invalid |
+| POST   | `/appointments` | `201 { "id", "summary", "paymentUrl"?, "amount"?, "holdMinutes"? }`, `409 { "code": "already_booked", "appointment" }` if the number already has one, `409` if the slot was taken, `422` if data is invalid |
+| GET    | `/appointments?phone=<number>` | Optional. `{ "appointments": [Appointment] }`: the upcoming appointments of that WhatsApp number, from any channel |
+| POST   | `/appointments/:id/reschedule` | Optional. Body `{ phone, date, time }`. `200 { "appointment", "summary" }`, or `409`/`404`/`422` with `{ "code", "message" }`, where `code` is `slot_taken`, `reschedule_limit`, `already_started`, `not_found` or `invalid` |
 
 The POST body is `{ name, phone, date, time, fields, source: "whatsapp", origin? }`, where `fields` holds the booking fields from your config and `origin` is `{ source: "facebook", medium: "whatsapp-ad", campaign, content, clickId }` when the chat started from an ad (`content` is the ad id and `clickId` the `ctwa_clid`).
 
-If the appointment must be paid before it is confirmed, return an `https://` `paymentUrl`. The agent sends it to the customer and explains that the time is held until they pay; your API confirms the appointment when the payment arrives.
+If the appointment must be paid before it is confirmed, return an `https://` `paymentUrl`, and optionally the `amount` (text such as `US$50`) and `holdMinutes`. The agent sends the link to the customer and says how long the time is held; your API confirms the appointment when the payment arrives.
+
+An `Appointment` is `{ id, status, date, time, label, channel?, name?, email?, interest?, amount?, paymentUrl?, holdUntil?, changesLeft? }`, where `status` is `pending_payment`, `payment_expired`, `paid`, `needs_new_time` (paid, but the time was taken while paying) or `confirmed`, and `changesLeft` is how many free date changes are left.
+
+With the lookup route, the agent checks the appointments of the person writing before every reply, including the ones booked on your website, and knows whether they still have to pay. It does not book a second appointment, resends the payment link, checks again when the customer says they paid (`check_appointments`) and, with the reschedule route, moves the appointment to another free time (`reschedule_appointment`). Cancellations and refunds go to you through a handoff. If the lookup route answers `404`, the agent works as before.
 
 ## Environment
 

@@ -6,12 +6,12 @@ import type { WhatsAppSender } from '../whatsapp/client.js';
 import type { WebhookEvent } from '../whatsapp/webhook.js';
 import { buildSystemPrompt, splitReply } from './prompt.js';
 import { runAgent, transcript, trimHistory } from './run.js';
-import { toolSpecs, type HandoffRequest } from './tools.js';
+import { bookingCapabilities, toolSpecs, type HandoffRequest } from './tools.js';
 import { isCustomerTurn, type AssistantBlock, type ChatMessage, type CustomerBlock, type LanguageModel } from './types.js';
 import { forModel, stripAttachments, type MediaReader } from '../media/reader.js';
 import type { QueuedMessage } from '../store/types.js';
 import type { ConversionSender } from '../conversions/messaging.js';
-import type { BookingOrigin } from '../booking/types.js';
+import type { Appointment, BookingOrigin } from '../booking/types.js';
 
 export const RESUME_COMMAND = '/bot';
 export const BLOCK_COMMANDS = ['/block', '/bloquear'];
@@ -472,7 +472,12 @@ export class AgentService {
     messages.push({ role: 'user', content: followUpNote });
     const prepared = await this.withMedia(messages);
     const response = await model.respond({
-      system: buildSystemPrompt(config, { now: this.now(), contactName: state.name, lead: state.lead }),
+      system: buildSystemPrompt(config, {
+        now: this.now(),
+        contactName: state.name,
+        lead: state.lead,
+        ...(await this.appointments(contact)),
+      }),
       messages: forModel(prepared),
       tools: [],
     });
@@ -491,6 +496,18 @@ export class AgentService {
     return true;
   }
 
+  private async appointments(contact: string): Promise<{ appointments?: Appointment[]; appointmentsUnavailable?: boolean }> {
+    const { booking, config } = this.options;
+    if (!booking?.appointments || !config.booking?.enabled) return {};
+    try {
+      const appointments = await booking.appointments(contact);
+      return appointments ? { appointments } : {};
+    } catch (error) {
+      console.error(`Appointment lookup for ${contact} failed`, error);
+      return { appointmentsUnavailable: true };
+    }
+  }
+
   private async reply(contact: string, conversation: Conversation, covering = false): Promise<void> {
     const { config, model, booking, whatsapp, notifier, store, historyLimit, humanPauseHours } = this.options;
     const history = await this.withMedia(normalizeHistory(trimHistory(conversation.history, historyLimit)));
@@ -505,9 +522,12 @@ export class AgentService {
         ...(covering
           ? { covering: { reason: conversation.state.lastHandoff, summary: conversation.state.handoffSummary } }
           : {}),
+        ...(await this.appointments(contact)),
       }),
       history,
-      tools: toolSpecs(config, Boolean(booking)).filter((tool) => !covering || tool.name !== 'hand_off'),
+      tools: toolSpecs(config, Boolean(booking), bookingCapabilities(booking)).filter(
+        (tool) => !covering || tool.name !== 'hand_off',
+      ),
       context: {
         contact,
         config,
