@@ -39,6 +39,18 @@ function setup() {
 const say = (agent: AgentService, id: string, text: string) => agent.handle({ kind: 'inbound', id, from: contact, timestamp: 0, text });
 const auth = { authorization: 'Bearer admin' };
 
+describe('admin config route', () => {
+  it('returns the business config the agent runs with, only with the admin token', async () => {
+    const { agent } = setup();
+    const app = createApp({ verifyToken: 'v', appSecret: 's', adminToken: 'admin', agent: async () => agent, runInBackground: () => undefined });
+    expect((await app.request('/admin/config')).status).toBe(401);
+    const response = await app.request('/admin/config', { headers: { authorization: 'Bearer admin' } });
+    const body = (await response.json()) as { business: { name: string } };
+    expect(body.business.name).toBe('Clínica Dental Sonrisa');
+    expect(parseBusinessConfig(body)).toEqual(body);
+  });
+});
+
 describe('admin routes', () => {
   it('require the admin token', async () => {
     const { app } = setup();

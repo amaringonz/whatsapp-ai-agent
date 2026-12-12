@@ -44,6 +44,8 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  app.get('/admin/config', async (c) => c.json((await deps.agent()).businessConfig));
+
   app.get('/admin/chats/:contact', async (c) => c.json(await (await deps.agent()).inspect(c.req.param('contact'))));
 
   app.post('/admin/chats/:contact/resume', async (c) => {

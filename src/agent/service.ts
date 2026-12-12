@@ -135,6 +135,10 @@ export class AgentService {
     return new Intl.DateTimeFormat('en-CA', { timeZone: this.options.config.business.timezone }).format(this.now());
   }
 
+  get businessConfig(): BusinessConfig {
+    return this.options.config;
+  }
+
   async isBlocked(contact: string): Promise<boolean> {
     return this.blocked.has(digits(contact)) || (await this.options.store.hasFlag(`blocked:${contact}`));
   }
