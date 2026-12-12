@@ -85,15 +85,17 @@ interface RawPayload {
   entry?: { changes?: { field?: string; value?: RawValue }[] }[];
 }
 
+export const customerText = (value: string) => value.replace(/\[/g, '(').replace(/\]/g, ')');
+
 export function describeMessage(message: RawMessage): string {
-  const caption = (value?: string) => (value ? `: ${value}` : '');
+  const caption = (value?: string) => (value ? `: ${customerText(value)}` : '');
   switch (message.type) {
     case 'text':
-      return message.text?.body ?? '';
+      return customerText(message.text?.body ?? '');
     case 'button':
-      return message.button?.text ?? '';
+      return customerText(message.button?.text ?? '');
     case 'interactive':
-      return message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? '';
+      return customerText(message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? '');
     case 'audio':
       return '[The customer sent a voice note you could not listen to. Ask them kindly to write it.]';
     case 'image':
@@ -101,7 +103,7 @@ export function describeMessage(message: RawMessage): string {
     case 'video':
       return `[The customer sent a video you cannot watch${caption(message.video?.caption)}. Ask them to tell you what it shows or send a photo.]`;
     case 'document':
-      return `[The customer sent a file you could not open${caption(message.document?.filename)}${message.document?.caption ? ` with the note "${message.document.caption}"` : ''}. Ask them to send it as a PDF or a photo, or to tell you what it says.]`;
+      return `[The customer sent a file you could not open${caption(message.document?.filename)}${message.document?.caption ? ` with the note "${customerText(message.document.caption)}"` : ''}. Ask them to send it as a PDF or a photo, or to tell you what it says.]`;
     case 'sticker':
       return '[The customer sent a sticker]';
     case 'location': {
@@ -158,7 +160,7 @@ export function adOf(message: RawMessage): AdReferral | undefined {
 function withReferral(message: RawMessage, text: string): string {
   const ad = message.referral;
   if (!ad) return text;
-  const about = [ad.headline, ad.body].filter(Boolean).join(' — ');
+  const about = customerText([ad.headline, ad.body].filter(Boolean).join(' — '));
   return `${text}\n[Came from an ad${about ? `: ${about}` : ''}]`;
 }
 

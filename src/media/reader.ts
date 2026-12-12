@@ -1,7 +1,7 @@
 import { isCustomerTurn, type ChatMessage, type CustomerBlock, type DocumentBlock, type ImageMediaType, type TextBlock } from '../agent/types.js';
 import type { QueuedMessage } from '../store/types.js';
 import { MediaTooLargeError, type MediaDownloader } from '../whatsapp/client.js';
-import type { MediaRef } from '../whatsapp/webhook.js';
+import { customerText, type MediaRef } from '../whatsapp/webhook.js';
 import type { Transcriber } from './transcriber.js';
 
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -14,7 +14,7 @@ const TEXT_TYPES = new Set<string>(['text/plain', 'text/csv', 'text/markdown', '
 
 const text = (value: string): TextBlock => ({ type: 'text', text: value });
 const base64 = (data: Uint8Array) => Buffer.from(data).toString('base64');
-const quoted = (value?: string) => (value ? `: "${value}"` : '');
+const quoted = (value?: string) => (value ? `: "${customerText(value)}"` : '');
 const mime = (value?: string) => value?.split(';')[0]?.trim().toLowerCase();
 
 export const AUDIO_BYTES_PER_SECOND = 4000;
@@ -141,8 +141,8 @@ export class MediaReader {
     if (declared && declared !== 'application/pdf' && !TEXT_TYPES.has(declared)) return undefined;
     const file = await this.options.downloader!.downloadMedia(media.id, DOCUMENT_MAX_BYTES);
     const type = mime(file.mimeType) ?? declared ?? '';
-    const title = media.filename;
-    const label = text(`[Document from the customer${title ? ` "${title}"` : ''}${media.caption ? ` with the note "${media.caption}"` : ''}]`);
+    const title = media.filename && customerText(media.filename);
+    const label = text(`[Document from the customer${title ? ` "${title}"` : ''}${media.caption ? ` with the note "${customerText(media.caption)}"` : ''}]`);
 
     let document: DocumentBlock | undefined;
     if (type === 'application/pdf') {
@@ -172,13 +172,13 @@ export class MediaReader {
     const file = await this.options.downloader!.downloadMedia(media.id, maxBytes);
     const transcript = await this.options.transcriber.transcribe(file.data, file.mimeType, this.options.language);
     if (!transcript) return [text('[The customer sent a voice note with no words you could make out. Ask them kindly to write it.]')];
-    return [text(`[Voice note, transcribed] ${transcript}`)];
+    return [text(`[Voice note, transcribed] ${customerText(transcript)}`)];
   }
 }
 
 function detachedNote(type: string, title?: string): TextBlock {
   if (type === 'image' || type === 'sticker') return text('[The photo is no longer attached]');
-  return text(`[The document${title ? ` "${title}"` : ''} is no longer attached]`);
+  return text(`[The document${title ? ` "${customerText(title)}"` : ''} is no longer attached]`);
 }
 
 export function stripAttachments<T extends { role: string; content: unknown }>(history: T[]): T[] {

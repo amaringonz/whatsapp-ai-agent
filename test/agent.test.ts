@@ -59,7 +59,7 @@ describe('config and prompt', () => {
     expect(prompt).toContain('No des diagnósticos');
     expect(prompt).toContain('decline kindly');
     expect(prompt).toContain('urgent: El paciente describe dolor intenso');
-    expect(prompt).toContain('WhatsApp name: Ana');
+    expect(prompt).toContain('WhatsApp name: "Ana"');
     expect(prompt).toContain('Tuesday, December 1, 2026');
   });
 

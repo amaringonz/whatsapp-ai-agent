@@ -6,6 +6,24 @@ import type { AgentService } from './agent/service.js';
 
 export const MAX_WEBHOOK_BYTES = 512 * 1024;
 
+async function readLimited(request: Request, limit: number): Promise<string | undefined> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 export interface AppDependencies {
   verifyToken: string;
   appSecret: string;
@@ -68,19 +86,27 @@ export function createApp(deps: AppDependencies) {
     return c.json({ sent });
   });
 
+  const same = (given: string | undefined, expected: string) => {
+    const a = Buffer.from(given ?? '');
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+
   app.get('/webhook', (c) => {
     const mode = c.req.query('hub.mode');
     const token = c.req.query('hub.verify_token');
     const challenge = c.req.query('hub.challenge');
-    if (mode === 'subscribe' && token === deps.verifyToken && challenge) return c.text(challenge);
+    if (mode === 'subscribe' && same(token, deps.verifyToken) && challenge && /^[\w-]{1,200}$/.test(challenge)) {
+      return c.text(challenge);
+    }
     return c.text('Forbidden', 403);
   });
 
   app.post('/webhook', async (c) => {
     const declared = Number(c.req.header('content-length') ?? 0);
     if (declared > MAX_WEBHOOK_BYTES) return c.text('Payload too large', 413);
-    const raw = await c.req.text();
-    if (Buffer.byteLength(raw) > MAX_WEBHOOK_BYTES) return c.text('Payload too large', 413);
+    const raw = await readLimited(c.req.raw, MAX_WEBHOOK_BYTES);
+    if (raw === undefined) return c.text('Payload too large', 413);
     if (!verifySignature(raw, c.req.header('x-hub-signature-256'), deps.appSecret)) {
       console.warn('Rejected webhook with an invalid signature');
       return c.text('Invalid signature', 401);

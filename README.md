@@ -192,7 +192,7 @@ With the lookup route, the agent checks the appointments of the person writing b
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` | no | Enables ad conversion events for chats that came from Click-to-WhatsApp ads |
 | `META_DATASET_ID`, `META_EVENTS_TOKEN` | no | The dataset is looked up from the WhatsApp account when empty; the token defaults to `WHATSAPP_TOKEN` and needs `whatsapp_business_manage_events` |
 | `BLOCKED_NUMBERS` | no | Comma-separated numbers the agent never answers |
-| `LIMIT_MESSAGES_PER_MINUTE`, `LIMIT_MESSAGES_PER_DAY` | no | Per contact, defaults `10` and `60` |
+| `LIMIT_MESSAGES_PER_MINUTE`, `LIMIT_MESSAGES_PER_DAY` | no | Per contact, defaults `10` and `40` |
 | `LIMIT_MEDIA_PER_DAY`, `LIMIT_BOOKINGS_PER_WEEK` | no | Per contact, defaults `8` and `2` |
 | `LIMIT_REPLIES_PER_DAY` | no | All chats together, default `1500` |
 | `LIMIT_MISUSE_STRIKES` | no | Reports of off-topic or misuse before the number is blocked, default `3` |

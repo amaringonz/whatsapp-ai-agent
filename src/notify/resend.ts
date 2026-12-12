@@ -30,7 +30,8 @@ export class ResendNotifier implements Notifier {
 export class ConsoleNotifier implements Notifier {
   async notify(notice: HandoffNotice): Promise<void> {
     const { subject, text } = renderNotice(notice);
-    console.info(`\n${subject}\n${text}\n`);
+    if (process.env.VERCEL) console.info(`${subject} (email is not configured, so the conversation is not logged)`);
+    else console.info(`\n${subject}\n${text}\n`);
   }
 
   async alert(subject: string, text: string): Promise<void> {

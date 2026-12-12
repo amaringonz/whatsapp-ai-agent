@@ -70,8 +70,9 @@ export function toolSpecs(
           summary: { type: 'string', description: 'Two to four sentences for the owner.' },
           lead: {
             type: 'object',
-            description: 'What you learned about the customer, such as name, business, need or budget.',
-            additionalProperties: { type: 'string' },
+            description: 'What you learned about the customer.',
+            properties: Object.fromEntries(leadKeys(config).map((key) => [key, { type: 'string' }])),
+            additionalProperties: false,
           },
         },
         required: ['reason', 'summary'],
@@ -152,12 +153,21 @@ export function toolSpecs(
   return tools;
 }
 
-function asRecord(value: unknown): Record<string, string> {
+export const leadKeys = (config: BusinessConfig) => [
+  ...new Set(['name', 'need', ...(config.booking?.fields ?? []).map((field) => field.name)]),
+];
+
+const APPOINTMENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+function asRecord(value: unknown, keys: string[]): Record<string, string> {
   if (!value || typeof value !== 'object') return {};
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => typeof item === 'string' && item.trim())
-      .map(([key, item]) => [key, String(item).trim().slice(0, 500)]),
+      .filter(([key, item]) => keys.includes(key) && typeof item === 'string' && item.trim())
+      .map(([key, item]) => [
+        key,
+        String(item).replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300),
+      ]),
   );
 }
 
@@ -166,7 +176,7 @@ export async function runTool(name: string, input: unknown, context: ToolContext
 
   if (name === 'hand_off') {
     const reason = reasons.includes(args.reason as HandoffReason) ? (args.reason as HandoffReason) : 'out_of_scope';
-    const lead = asRecord(args.lead);
+    const lead = asRecord(args.lead, leadKeys(context.config));
     context.onLead(lead);
     await context.onHandoff({ reason, summary: String(args.summary ?? '').slice(0, 2000), lead });
     return 'The owner was notified and will continue this chat. Send one short closing message and stop.';
@@ -198,7 +208,12 @@ export async function runTool(name: string, input: unknown, context: ToolContext
 
   if (name === 'reschedule_appointment') {
     if (!context.booking.reschedule) return 'Changing appointments is not available. Hand off the conversation instead.';
-    const result = await context.booking.reschedule(String(args.appointment_id ?? ''), {
+    const id = String(args.appointment_id ?? '');
+    const own = context.booking.appointments ? await context.booking.appointments(context.contact) : null;
+    if (!APPOINTMENT_ID.test(id) || (own && !own.some((item) => item.id === id))) {
+      return "That appointment is not one of this customer's. Call check_appointments and only change their own appointments.";
+    }
+    const result = await context.booking.reschedule(id, {
       phone: context.contact,
       date: String(args.date ?? ''),
       time: String(args.time ?? ''),
@@ -228,7 +243,7 @@ export async function runTool(name: string, input: unknown, context: ToolContext
       return 'This customer already booked the maximum number of appointments for this week. Do not book again; offer to hand off the conversation.';
     }
     const { name: customer, date, time, ...rest } = args;
-    const fields = asRecord(rest);
+    const fields = asRecord(rest, (context.config.booking?.fields ?? []).map((field) => field.name));
     context.onLead({ name: String(customer ?? ''), ...fields });
     const result = await context.booking.book({
       name: String(customer ?? ''),

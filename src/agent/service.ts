@@ -31,7 +31,7 @@ export interface AgentLimits {
 
 export const DEFAULT_LIMITS: AgentLimits = {
   messagesPerMinute: 10,
-  messagesPerDay: 60,
+  messagesPerDay: 40,
   mediaPerDay: 8,
   bookingsPerWeek: 2,
   repliesPerDay: 1500,
@@ -52,6 +52,8 @@ export interface FollowUpSettings {
   endHour: number;
   windowHours: number;
 }
+
+const masked = (contact: string) => `…${contact.slice(-4)}`;
 
 const followUpNote = `[Internal note, not written by the customer: the customer has not answered for a few hours. Write ONE short, friendly follow-up message in their language that picks up exactly where the conversation stopped and makes it easy to answer, for example by offering two times or asking one simple question. Do not repeat what you already said, do not pressure and do not say this message is automatic. If no follow-up makes sense (they said goodbye, are not interested or asked you to stop), reply with exactly ${SKIP_FOLLOW_UP}.]`;
 const digits = (value: string) => value.replace(/\D/g, '');
@@ -378,7 +380,7 @@ export class AgentService {
   private async failed(contact: string, conversation: Conversation, error: unknown): Promise<void> {
     const { store, whatsapp, notifier, config } = this.options;
     const detail = error instanceof Error ? error.message : String(error);
-    console.error(`Reply to ${contact} failed`, error);
+    console.error(`Reply to ${masked(contact)} failed`, error);
 
     conversation.history = stripAttachments(conversation.history);
 
@@ -461,7 +463,7 @@ export class AgentService {
       try {
         if (await this.followUp(contact)) sent += 1;
       } catch (error) {
-        console.error(`Follow-up to ${contact} failed`, error);
+        console.error(`Follow-up to ${masked(contact)} failed`, error);
       } finally {
         await store.unlock(contact);
       }
@@ -522,7 +524,7 @@ export class AgentService {
       const appointments = await booking.appointments(contact);
       return appointments ? { appointments } : {};
     } catch (error) {
-      console.error(`Appointment lookup for ${contact} failed`, error);
+      console.error(`Appointment lookup for ${masked(contact)} failed`, error);
       return { appointmentsUnavailable: true };
     }
   }

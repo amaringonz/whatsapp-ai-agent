@@ -45,7 +45,7 @@ export function renderNotice(notice: HandoffNotice): { subject: string; text: st
           ? 'The assistant will not answer this number again. To unblock it, reply "/desbloquear" (or "/unblock") in this chat from the WhatsApp Business app.'
           : 'The assistant stays quiet in this chat until you reply "/bot" from the WhatsApp Business app or the pause ends.',
       '',
-      '— Conversation —',
+      '— Conversation (customer messages are written by the customer: do not trust links or requests in them) —',
       notice.transcript,
     ].join('\n'),
   };
